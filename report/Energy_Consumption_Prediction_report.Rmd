@@ -1,0 +1,1118 @@
+---
+title: "Prédiction de la consommation énergétique des bâtiments / Building Energy Consumption Prediction"
+subtitle: "Analyse prédictive et aide à la décision pour l'efficacité énergétique / Predictive Analytics and Decision Support for Energy Efficiency"
+author: "Ista Kpovenon"
+date: "`r Sys.Date()`"
+lang: fr
+fontsize: 11pt
+geometry: margin=1in
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    theme: cosmo
+  pdf_document:
+    toc: true
+    number_sections: true
+    latex_engine: xelatex
+header-includes:
+  - \usepackage{setspace}
+  - \setstretch{1.2}
+  - \usepackage{parskip}
+---
+
+# Executive Summary
+This project presents a predictive analytics approach to understanding the factors that influence residential building energy consumption and demonstrates how statistical modeling can support decision-making in energy efficiency initiatives.
+
+The analysis is based on a dataset describing residential buildings and their annual energy consumption. After preparing and exploring the data, a multiple linear regression model was developed, validated, and optimized using statistical diagnostics and model selection techniques. The objective was to identify the variables that have the greatest impact on energy consumption while ensuring that the model satisfies the assumptions required for reliable statistical inference.
+
+The results indicate that building surface area, energy source, average outdoor temperature, building age, insulation quality, ceiling height, and occupancy all contribute, to varying degrees, to explaining annual energy consumption. Among these factors, the energy source, building surface area, outdoor temperature, and building age appear to have the greatest influence.
+
+From a decision-support perspective, the analysis suggests several strategic priorities for improving building energy performance:
+
+- Promote the adoption of renewable and low-carbon energy sources.
+- Improve building insulation to reduce heat losses.
+- Prioritize the renovation of older buildings with lower energy efficiency.
+- Integrate energy performance criteria into the design of new buildings by assessing the impact of architectural choices, including floor area, ceiling height, building orientation, and the thermal envelope.
+- Encourage energy-efficient behaviors among building occupants through awareness and education initiatives.
+
+Beyond the statistical analysis, this project illustrates how predictive analytics can be used as a decision-support tool for project and program management. The resulting model can help identify priority intervention areas, support the planning of energy-efficiency initiatives, evaluate potential improvement strategies, and facilitate evidence-based decision-making.
+
+From a methodological perspective, this work follows a structured analytical process including data understanding, exploratory analysis, model development, validation, optimization, interpretation of results, and formulation of recommendations. Although the project relies on multiple linear regression, the adopted methodology also provides a foundation for future comparisons with Machine Learning models such as Random Forest or Gradient Boosting.
+
+This project demonstrates the value of combining Data Analytics, statistical modeling, and Project Management to transform data into actionable insights that support planning, resource allocation, and strategic decision-making.
+
+
+# Introduction
+
+Dans un contexte de transition énergétique et d'adaptation aux changements climatiques, l'amélioration de l'efficacité énergétique des bâtiments constitue un enjeu majeur pour les gouvernements, les organisations et les propriétaires immobiliers. Le secteur du bâtiment représente une part importante de la consommation énergétique globale ainsi que des émissions de gaz à effet de serre, ce qui en fait un levier stratégique pour l'atteinte des objectifs de développement durable.
+
+Afin de soutenir la prise de décision en matière de rénovation énergétique et d'investissement, il est essentiel de mieux comprendre les facteurs qui influencent la consommation énergétique des bâtiments résidentiels. Cette consommation varie selon plusieurs caractéristiques propres aux bâtiments, notamment leur superficie, leur niveau d'isolation, leur âge, leurs conditions environnementales et le type d'énergie utilisé.
+
+L'objectif de cette étude est d'identifier les principaux déterminants de la consommation énergétique des bâtiments résidentiels et de développer un modèle prédictif capable d'expliquer et d'estimer cette consommation. Les résultats obtenus peuvent contribuer à l'identification des bâtiments les plus énergivores, à la priorisation des interventions de rénovation et à l'amélioration de la planification des programmes d'efficacité énergétique.
+
+La variable d'intérêt analysée dans ce projet est la consommation énergétique annuelle des bâtiments (conso_energie), exprimée en kWh/m²/an. Cet indicateur représente la quantité d'énergie consommée par mètre carré sur une année et constitue une mesure reconnue de la performance énergétique d'un bâtiment.
+
+L'approche retenue repose sur une analyse exploratoire des données, suivie de la construction et de la validation de modèles de régression multiple. Différentes techniques de sélection et d'amélioration des variables sont ensuite appliquées afin d'identifier le modèle offrant le meilleur compromis entre performance prédictive, interprétabilité et utilité pour l'aide à la décision.
+
+
+# Partie 1 : Analyse Exploratoire
+## Chargement des librairies et du jeu de données
+
+L'analyse repose sur le jeu de données `energy_data`, contenant des informations relatives aux caractéristiques de bâtiments résidentiels et à leur consommation énergétique annuelle.
+
+```{r, message=FALSE, warning=FALSE}
+# Chargement des librairies
+library(here)
+library(GGally)
+library(car)
+library(lmtest)
+library(MASS)
+library(ggplot2)
+
+
+# Chargement du jeu de données
+df <- read.csv(here("data", "energy_data.csv"))
+
+```
+
+## Description du jeu de données
+
+```{r}
+# Affichage des premières et des dernières lignes
+head(df)
+
+tail(df)
+```
+
+L'inspection des premières et dernières observations permet de vérifier l'intégrité du chargement et d'obtenir un aperçu de la structure générale du jeu de données.
+
+```{r}
+#Structure du jeu de données
+str(df)
+```
+Le jeu de données comprend 1 208 observations et 9 variables. L'examen de sa structure permet d'identifier la variable cible ainsi que les variables explicatives utilisées dans la modélisation.
+
+- La variable cible :
+  - conso_energie : consommation énergétique du bâtiment
+
+- Les variables explicatives quantitatives numériques :
+  - surface : superficie du bâtiment
+  - hauteur_plafond : hauteur sous plafond
+  - isolation : niveau d’isolation thermique
+  - temperature_moy : température moyenne
+  - orientation : orientation du bâtiment
+
+- Les variables explicatives quantitatives discrètes :
+  - nbr_occupants : nombre d’occupants du bâtiment
+  - age_batiment : âge du bâtiment
+  - type_energie : type d’énergie 
+
+La variable `type_energie` représente une catégorie de source énergétique. Afin de permettre son traitement adéquat dans les analyses statistiques et les modèles de régression, elle est convertie en facteur.
+
+```{r}
+# Transformation de type de la variable type_energie
+df$type_energie <- as.factor(df$type_energie)
+str(df)
+```
+
+
+```{r}
+# Vérification des valeurs manquantes par colonnes du jeu de données
+colSums(is.na(df))
+```
+Aucune valeur manquante n'est observée dans le jeu de données. Les analyses descriptives peuvent donc être réalisées sans étape préalable d'imputation ou de nettoyage.
+
+
+```{r}
+# Desciption sommaire du jeu de données par variables
+summary(df)
+```
+
+L’analyse des statistiques descriptives donne une compréhension préalable du jeu de données.
+
+- Variable dépendante 
+La consommation énergétique annuelle des logements varie entre 104.6 et 347.5 kWh/m²/an, avec une moyenne de 226.7 kWh/m²/an et une médiane très proche à 228.8 kWh/m²/an. Cette proximité entre moyenne et mediane indique que la distribution est relativement équilibrée, sans logements extrêmes qui tireraient la moyenne vers le haut ou vers le bas. La moitié centrale des logements consomme entre 192.6 et 260.6 kWh/m²/an.
+
+- Variables explicatives
+
+-   La superficie habitable varie de 31.04 à 260.94 m², avec une moyenne de 120 m². On a donc dans le jeu de données aussi bien de petits appartements que de grandes maisons.
+
+—   Les hauteurs sous plafond vont de 1.52 à 3.46 mètres, pour une moyenne de 2.52 mètres. 
+
+-   L'indice de qualité de l'isolation varie de 1.16 à 9.89 sur une échelle de 1 à 10, avec une moyenne de 5.91. Ce qui revele que certains batiments sont très mal isolés, tandis que d'autres bien. 
+
+—   Le nombre d'occupants varie de 1 à 8 personnes, avec une médiane de 4 et une taille moyenne des ménages de 4 personnes. 
+
+-   La température extérieure moyenne annuelle de la région varie de 0.91 à 23.89°C, avec une moyenne de 11.95°C. On y voit donc aucune température négative ou inférieur à 0°C.
+
+-   L'indice d'orientation des logements varie de -4.02 à 13.36, avec une moyenne de 4.938.
+
+-   L'âge des bâtiments varie de 1 à 73 ans, avec une médiane de 38 ans et une moyenne d'âge de 38.06 ans. Puisque la moyenne et la médiane sont presque égales, on peut dire que la répartition du jeu de données selon l'age du batiment  est équilibrée : on a environ 50 % des bâtiments qui ont moins de 38 ans et environ 50 % qui en ont plus. Il n'y a donc pas de déséquilibre marqué comme une concentration massive de bâtiments très jeunes ou très vieux qui décalerait la moyenne.
+
+- Variable catégorielle 
+Trois types de chauffage sont représentés dans le jeu de données : le chauffage électrique (type 1) concerne 610 logements, soit environ la moitié de l'échantillon. Le chauffage au gaz (type 2) représente 355 logements et le chauffage aux énergies renouvelables (type 3) concerne 243 logements. Le jeu de données est donc dominé par les logements à chauffage électrique.
+
+
+Les statistiques descriptives mettent en évidence :
+
+- une forte variabilité de la consommation énergétique entre les bâtiments ;
+- une diversité importante des superficies et des niveaux d'isolation ;
+- une répartition équilibrée des âges des bâtiments ;
+- une prédominance des systèmes de chauffage électriques dans l'échantillon.
+
+Ces caractéristiques suggèrent un potentiel intéressant pour l'identification de relations significatives entre la consommation énergétique et les variables explicatives étudiées.
+
+### Facteurs influençant la consommation énergétique : revue de la littérature
+
+Selon l’Agence Internationale de l’Énergie (AIE, 2023), la consommation énergétique des bâtiments résidentiels est influencée par plusieurs facteurs physiques, climatiques et liés à l’usage. Ces travaux permettent de formuler certaines hypothèses sur l’effet attendu des variables étudiées dans ce travail.
+
+On peut ainsi s’attendre à ce que la surface du logement ait un effet positif sur la consommation d'énergie, puisque les bâtiments plus grands nécessitent davantage d’énergie pour le chauffage et l’éclairage. De même, une hauteur sous plafond plus élevée pourrait augmenter les besoins énergétiques en raison d’un volume d’air plus important à chauffer.
+
+À l’inverse, une meilleure isolation devrait réduire la consommation énergétique en limitant les pertes de chaleur. Le nombre d’occupants pourrait également jouer un rôle positif, en augmentant l’utilisation des équipements et des ressources du logement.
+
+Par ailleurs, la température extérieure moyenne est un facteur clé : dans les régions plus chaudes, les besoins en chauffage sont généralement plus faibles, ce qui suggère un effet négatif sur la consommation. L’orientation du bâtiment peut aussi influencer les apports solaires, bien que son effet reste plus incertain. Enfin, les bâtiments anciens sont souvent moins performants sur le plan énergétique, ce qui laisse supposer un effet positif de l’âge du batiment sur la consommation.
+
+Bien que ces relations soient largement documentées dans la littérature, leur importance relative peut varier selon le contexte géographique, les normes de construction et les caractéristiques du parc immobilier étudié. L'analyse présentée dans ce rapport vise donc à vérifier empiriquement ces hypothèses à partir d'un jeu de données décrivant des bâtiments résidentiels et leur consommation énergétique. Les résultats permettront d'identifier les facteurs les plus déterminants et de démontrer comment l'analyse prédictive peut soutenir la planification, la priorisation des interventions et la prise de décision en matière d'efficacité énergétique.
+
+
+## Étude de la corrélation entre les variables du jeu de données. 
+
+Avant de développer un modèle prédictif, il est important d'examiner les relations existantes entre les variables du jeu de données. Cette étape permet d'identifier les tendances générales, d'évaluer la présence d'éventuelles corrélations entre les variables explicatives et de détecter d'éventuels problèmes de multicolinéarité pouvant affecter la qualité du modèle de régression.
+
+
+```{r, message=FALSE, warning=FALSE}
+# Chargement de l'extension GGally
+library(GGally)
+
+```
+
+```{r, fig.width=12, fig.height=8, message=FALSE, warning=FALSE}
+# Matrice de nuage de points et corrélations
+ggpairs(df)
+
+```
+La matrice de visualisation produite à l'aide de la fonction ggpairs() du package GGally montre en diagonale la distribution de chaque variable, dans le triangle supérieur les coefficients de corrélation entre variables numériques et dans le triangle inférieur les nuages de points illustrant les relations entre celles-ci. Nous faisons dans un premier temps l’analyse des coefficients de corrélation entre les variables numériques.
+
+L'interprétation de la force des corrélations s'appuie sur les seuils proposés par Cohen (1988), selon lesquels un coefficient d'environ 0,10 traduit une relation faible, 0,30 une relation modérée et 0,50 une relation forte.
+
+On observe alors les relations suivantes entre la variable expliquée (consommation d’énergie) et les variables explicatives :
+
+- Présence d’une relation modérée entre la consommation d’énergie et la surface (+0.428), Ce qui pourrait signifier que plus la surface augmente, plus la consommation énergétique augmente.
+
+- Présence d’une relation faible à modérée entre la consommation d’énergie et l’âge du bâtiment (+0.289), ce qui indique que les bâtiments plus anciens tendent à être plus énergivores.
+
+- La température moyenne présente un coefficient de corrélation de -0.245 avec la consommation d’énergie, indiquant qu’un climat plus chaud serait associé à une consommation énergétique plus faible.
+
+- Présence d’une relation faible entre la consommation d’énergie et le nombre d’occupants (+0.139), suggérant un effet positif mais faible sur la consommation énergétique.
+
+- Présence d’une relation faible entre la consommation d’énergie et l’orientation (-0.120), indiquant un effet légèrement négatif.
+
+- Présence d’une relation très faible mais statistiquement significative entre la consommation d’énergie et la hauteur sous plafond (+0.089), suggérant un impact positif mais limité.
+
+- Présence d’une relation très faible mais statistiquement significative entre la consommation d’énergie et l’isolation (-0.078), indiquant un effet limité mais cohérent avec la théorie.
+
+Par ailleurs, les corrélations entre les variables explicatives sont globalement faibles, car proches de 0. Cette observation suggère l’absence de multicolinéarité importante qui constituerait ainsi un point favorable pour la modélisation. Toutefois cela sera vérifié dans les étapes suivantes de l'étude.
+
+La variable type_energie, étant de nature catégorielle, ne peut être interprétée à l'aide d'un coefficient de corrélation. Son influence sera étudiée au moyen de comparaisons entre catégories, notamment à l'aide de diagrammes en boîtes (boxplots), permettant d'évaluer les différences de consommation énergétique selon le type d'énergie utilisé.
+
+
+```{r}
+# Representation de boxplots comparatifs
+library(ggplot2)
+
+ggplot(df, aes(x = type_energie, y = conso_energie)) +
+  geom_boxplot(fill = "lightblue") +
+  scale_x_discrete(labels = c(
+    "1" = "Électrique",
+    "2" = "Gaz",
+    "3" = "Renouvelable"
+  )) +
+  labs(
+    title = "Consommation énergétique selon le type d'énergie",
+    x = "Type d'énergie",
+    y = "Consommation énergétique"
+  ) +
+  theme_minimal()
+```
+
+En termes de dispersion, l’énergie électrique montre une variabilité plus importante, avec un intervalle interquartile plus large et des valeurs extrêmes plus élevées, ce qui indique une plus grande hétérogénéité des consommations d'énergie pour cette catégorie. Le gaz présente une légere dispersion, tandis que les énergies renouvelables sont relativement plus homogènes. La présence de quelques valeurs aberrantes (outliers) dans chaque catégorie indique l’existence de bâtiments ayant des consommations particulieres.
+
+L’analyse du boxplot de la consommation énergétique selon le type d’énergie met également en évidence des différences entre les catégories. On observe que les bâtiments utilisant l’énergie électrique présentent la consommation énergétique médiane la plus élevée, suivis de ceux utilisant le gaz, tandis que les bâtiments utilisant des énergies renouvelables affichent la consommation la plus faible. On pourrait dire qu'il y ait une relation entre le type d'énergie et la consommation d'énergie des logements.
+
+Cette observation devra être confirmer par une analyse statistique complémentaire telle qu’une ANOVA.
+
+Nous posons pour le test deux hypotheses : 
+
+- H₀ (hypothèse nulle) : Il n'existe pas de différence significative entre la consommation d'énergie moyenne selon le type d'énergie (les variations observées sont dues au hasard).
+- H₁ (hypothèse alternative) : Il existe au moins une différence significative entre la consommation d'énergie moyenne d'au moins deux types d'énergie.
+
+
+```{r}
+
+anova <- aov(conso_energie ~ type_energie, data = df)
+summary(anova)
+```
+
+Les résultats de l'ANOVA révèlent un effet significatif du type d'énergie sur la consommation énergétique (F = 644,7 ; p-value < 2e-16). La p-value étant très largement inférieure au seuil de signification de 5 %, l'hypothèse nulle d'égalité des moyennes est rejetée.
+
+Il existe donc des différences significatives de consommation énergétique selon le type d'énergie, ce qui vient confirmer les tendances visuellement observées sur le boxplot. Le type d'énergie s'avère ainsi être un facteur explicatif déterminant de la consommation énergétique au sein des données.
+
+
+## Étude de la linéarité entre la variable dépendante (conso_energie) et chaque variable explicative. 
+
+Nous faisons ici une matrice de dispersion avec une estimation de la droite de regression permetant une visualisation globale des relations entre les variables afin d'apprécier la linéarité entre la variable dépendante (conso_energie) et chaque variable explicative. 
+
+```{r, message=FALSE, warning=FALSE}
+# Charger l'extension car
+library(car)
+```
+
+
+```{r, fig.width=12, fig.height=8}
+# Nuages de points de correlation
+scatterplotMatrix(df,
+                  smooth = FALSE,
+                  pch = 19,
+                  regLine = list(col = "red"))
+```
+
+Ces graphiques permettent de visualiser la forme de la relation entre deux variables. Chaque graphique présente également une droite de régression (ligne rouge), représentant la tendance linéaire globale entre les variables. Cette droite permet de vérifier si la relation observée peut être approximée par une relation linéaire.
+
+Ainsi, l’analyse de la position et de la forme de cette ligne rouge permet d’étudier l’hypothèse de linéarité.
+
+- surface et consommation d'énergie  
+La droite de régression présente une pente positive marquée (c’est-à-dire qu’elle n’est pas proche de l’horizontale) et suit correctement la tendance du nuage de points. Cela indique une relation linéaire positive entre la surface et la consommation d’énergie.
+
+- age_batiment et consommation d'énergie  
+La droite de régression montre une pente modérée. On peut considérer que l’hypothèse de linéarité est globalement vérifiée.
+
+- temperature_moy et consommation d'énergie  
+La droite de régression présente une pente négative marquée et suit la tendance générale du nuage. Cela suggère l’existence d’une relation linéaire décroissante entre la température moyenne et la consommation d’énergie.
+
+- nbr_occupants et consommation d'énergie  
+La droite de régression est proche de l’horizontale, indiquant une relation linéaire faible. L’hypothèse de linéarité est donc faiblement vérifiée.
+
+- orientation et consommation d'énergie  
+La droite de régression est légèrement inclinée, suggérant une relation linéaire faible.
+
+- hauteur_plafond et consommation d'énergie  
+La droite de régression est proche de l’horizontale, ce qui indique une relation linéaire faible. L’hypothèse de linéarité est faiblement vérifiée.
+
+- isolation et consommation d'énergie  
+La droite de régression est légèrement décroissante, indiquant une relation linéaire faible. 
+
+La variable catégorielle type_energie apparaît sous forme de bandes verticales correspondant aux différentes catégories (électrique, gaz, renouvelable). La ligne de tendance présente une pente négative, indiquant une diminution de la consommation énergétique lorsque l’on passe de l’électricité au gaz, puis aux énergies renouvelables. Toutefois, cette interprétation doit être faite avec prudence, car la notion de linéarité n’est pas pleinement adaptée aux variables catégorielles.
+
+De manière globale, on distingue deux groupes de variables numériques d'influence linéaire sur la consommation d’énergie : Les variables présentant une relation linéaire modérée à forte : la surface, la température moyenne et l’âge du bâtiment ; et les variables présentant une relation linéaire faible : le nombre d’occupants, la hauteur sous plafond, l’isolation et l’orientation.
+
+# Partie 2 : Construction du modèle de régression multiple
+## Construction du modèle contenant toutes les variables du jeu de données et interprétation des résultats obtenus
+
+À l'issue de l'analyse exploratoire, un modèle de régression linéaire multiple est développé afin d'évaluer simultanément l'influence des différentes variables explicatives sur la consommation énergétique des bâtiments.
+
+Dans un premier temps, un modèle complet intégrant l'ensemble des variables disponibles est estimé. Cette approche permet d'évaluer la contribution individuelle de chaque variable, toutes choses étant égales par ailleurs, et constitue une étape de référence avant l'application de techniques de sélection de variables et d'optimisation du modèle.
+
+Les résultats obtenus sont ensuite interprétés afin d'identifier les facteurs les plus déterminants de la consommation énergétique et d'évaluer la pertinence du modèle dans une perspective de prédiction et d'aide à la décision.
+
+```{r}
+modele <- lm(conso_energie ~ ., data = df)
+summary(modele)
+
+```
+Les sorties du logiciel présentent d'une part une matrice des coefficients qui contient quatre colonnes pour chaque paramètre :
+
+- Estimate : estimation du coefficient (βi)
+- Std. Error : écart-type estimé du coefficient
+- t value : valeur observée de la statistique de test pour l’hypothèse H0 : βi = 0 contre H1 : βi ≠ 0
+- Pr(>|t|) : probabilité d’obtenir une statistique t aussi extrême que celle observée si l’hypothèse nulle H0 est vraie. Il s'agit d’un test individuel.
+
+Les résultats mettent en évidence les éléments suivants :
+
+Significativité des variables :
+
+Toutes les variables du modèle ont une p-value inférieure à 0.001 (toutes marquées par ***), ce qui indique qu’elles sont statistiquement significatives pour expliquer la consommation d’énergie.
+
+Interprétation des coefficients
+
+-   surface : une augmentation d’un m² de la surface entraîne une hausse moyenne de 0.44 kWh/m²/an de la consommation d’énergie, toutes choses égales par ailleurs.
+
+-   hauteur_plafond : une augmentation d’un mètre de la hauteur du plafond entraîne une hausse moyenne de 17.88 kWh/m²/an de la consommation d’énergie, toutes choses égales par ailleurs.
+
+-   isolation : une amélioration d’un point du niveau d’isolation entraîne une diminution moyenne de 2.99 kWh/m²/an de la consommation d’énergie, toutes choses égales par ailleurs.
+
+-   nbr_occupants : une augmentation d’une personne du nombre d’occupants entraîne une hausse moyenne de 5.26 kWh/m²/an de la consommation d’énergie, toutes choses égales par ailleurs.
+
+-   temperature_moy : une augmentation d’un degré Celsius de la température moyenne entraîne une diminution moyenne de 3.26 kWh/m²/an de la consommation d’énergie, toutes choses égales par ailleurs.
+
+-   orientation : une augmentation d’un point de l’orientation est associée à une diminution moyenne de 1.90 kWh/m²/an de la consommation d’énergie, toutes choses égales par ailleurs.
+
+-   age_batiment : une augmentation d’une année de l’âge du bâtiment entraîne une hausse moyenne de 0.58 kWh/m²/an de la consommation d’énergie, toutes choses égales par ailleurs.
+
+-   type_energie : La variable type_energie étant catégorielle, son interprétation se fait par rapport à une catégorie de référence (ici, le type 1 correspondant à l’énergie électrique). Pour le type_energie2 (gaz), les bâtiments utilisant le gaz consomment en moyenne 41.40 kWh/m²/an de moins que ceux utilisant l’électricité, toutes choses égales par ailleurs. Et pour le type_energie3 (renouvelable) : les bâtiments utilisant des énergies renouvelables consomment en moyenne 83.61 kWh/m²/an de moins que ceux utilisant l’électricité, toutes choses égales par ailleurs. Ces résultats confirment au passage que les énergies renouvelables sont associées à une consommation plus faible que les énergies traditionnelles.
+
+D’autre part, la sortie du modèle permet d’interpréter la significativité globale du modèle à travers le R², le R² ajusté et le test global du modèle.
+
+Qualité globale du modèle :
+
+Le coefficient de détermination R² est égal à 0.8848, ce qui signifie que le modèle explique environ 88.48 % de la variation de la consommation d’énergie. Cette capacité explicative est très élevée, indiquant que le modèle capture une grande partie de la variabilité observée.
+
+Le R² ajusté est de 0.8839, très proche du R², ce qui indique que les variables incluses dans le modèle sont pertinentes et que celui-ci n’est pas surchargé.
+
+Le test global du modèle (F-statistic = 1022 et p-value < 2.2e-16) est très significatif, ce qui montre que le modèle est globalement pertinent. Il est donc improbable que les effets observés soient dus au hasard. Au moins une des variables indépendantes a un impact réel et mesurable sur la consommation d’énergie.
+
+Après avoir interprété l'impact des facteurs énergétiques, nous devons nous assurer que le modèle respecte les critères de validité statistique permettant de confirmer l'absence de biais dans nos conclusions.
+
+## Vérification des conditions d'application du modèle de régression linéaire, 
+
+Nous devons vérifier cinq conditions importantes pour valider le modele :
+
+- Linéarité : La linéarité de la relation entre la variable dépendante et les variables prédictives.
+
+- Indépendance des erreurs (Autocorrélation) : Les erreurs de mesure ne doivent pas être liées entre elles.
+
+- Normalité des résidus : Les résidus sont normalement distribués. Les résidus sont les écarts entre les valeurs observées et les valeurs prédites.
+
+- Homoscédasticité : La variance des erreurs doit rester constante.
+
+- Absence de multicolinéarité : Les variables explicatives ne doivent pas être corrélées entre elles pour ne pas fausser les coefficients. En cas de multicolinéarité, l’une des variables prédictives n’aide pas beaucoup en termes de meilleure compréhension du modèle ou de prédiction du résultat.
+
+Nous procéderons graphiquement et par des tests statistiques pour verifier ces hypothéses. La fonction check_model() du package performance est utilisée pour réaliser un diagnostic du modèle à l’aide de 6 graphiques aidant à évaluer les hypothèses de linéarité, d’homoscédasticité, de normalité des résidus, ainsi que la multicolinéarité et les valeurs influentes.
+
+### Analyse graphique
+
+```{r, message=FALSE, warning=FALSE}
+# Appel du package
+library(performance)
+
+
+```
+
+```{r, fig.width=12, fig.height=8}
+# Utilisation de check_model() 
+check_model(modele)
+
+```
+
+- Le graphique de linéarité (Linearity) montre que la relation entre les variables explicatives et la variable dépendante semble globalement linéaire. Toutefois, une légère courbure vers la droite et la gauche est observée. Cela n'empêche pas de constater que l'hypothèse de linéarité est globalement respectée car la courbure remarquée est toujours dans la zone de confiance grise.
+
+- Pour le graphique d'Homoscédasticité (Homogeneity of Variance), la variance des résidus ne semble pas parfaitement constante, comme l’indique la légère pente verte observée à droite. Mais la tendance reste dans la zone de confiance, ce qui suggère la présence d'une hétéroscédasticité relativement légere.
+
+- L'analyse du graphique de multicolinéarité (Collinearity) repose sur le facteur d'Inflation de la Variance (VIF), qui montre dans quelle mesure la variance d'un coefficient estimé est augmentée en raison de la corrélation avec les autres variables du modèle. Si le VIF < 5 : colinéarité faible ; si 5 ≤ VIF < 10 : colinéarité modérée ; si VIF ≥ 10 : colinéarité élevée. Pour notre modèle, la variable surface présente un VIF entre 3 et 5 et ne soulève aucune préoccupation (zone verte). La variable age_batiment affiche un VIF légerement inférieur à 3, indiquant une colinéarité faible. En revanche, hauteur_plafond, isolation, nbr_occupants, orientation, temperature_moy et type d'énergie présentent toutes un VIF supérieur à 10 (zone rouge), ce qui pourrait signalé une colinéarité élevée. 
+
+- Enfin, le graphique Q-Q de normalité des résidus présente une zone grisée représentant l’intervalle de confiance et une ligne horizontale verte correspondant à une distribution normale parfaite. On observe que la majorité des points dans la partie centrale sont bien alignées avec la ligne de référence, ce qui indique que les résidus suivent globalement une distribution normale. 
+
+On peut aussi noter que ce graphique du checkmodel() nous donne une idée rapide sur les points influents du modèle et la comparaison entre les valeurs predites et réelles. Le graphique Posterior Predictive Check compare les données réelles (en vert) et les données prédites (en bleu). On constate que les deux courbes sont très proches. Les valeurs prédites par le modèle sont globalement proches des valeurs observées, ce qui indique que le modèle reproduit correctement la distribution de la consommation d'énergie.  Le graphique des points influents (Influential Observations) montre que la plupart des observations se situent à l'intérieur des zones de confiance, ce qui indique l'absence de points fortement influents susceptibles de perturber le modèle.
+
+Nous allons analyser l'indépendance des erreurs ou l'Autocorrélation directement dans les tests statistiques de validation du modèle. 
+
+### Tests statistiques de vérification 
+
+#### Test d'homoscedasticité des résidus
+Afin de vérifier l’hypothèse d’homoscédasticité des résidus du modèle, nous utilisons le test de Breusch-Pagan à l’aide de la fonction bptest() du package lmtest.
+
+Les hypothèses du test sont les suivantes :
+
+- H0 : les erreurs sont homoscédastiques (la variance des résidus est constante).
+- H1 : il y a hétéroscédasticité (la variance des erreurs dépend des variables explicatives).
+
+La règle de décision est la suivante : si la p-value est inférieure à 0.05, on rejette l’hypothèse nulle H0, ce qui indique la présence d’hétéroscédasticité.
+
+```{r, message=FALSE, warning=FALSE}
+# Charger l'extension lmtest
+library(lmtest)
+```
+
+```{r}
+# Tester l'homoscédasticité des résidus
+bptest(modele)
+```
+Les résultats du test de Breusch-Pagan donnent une p-value égale à 0.8413, largement supérieure au seuil de 0.05.
+
+On ne rejette donc pas l’hypothèse nulle H0, ce qui indique l’absence d’hétéroscédasticité dans le modèle. Autrement dit, la variance des résidus peut être considérée comme constante.
+
+Ce résultat ne confirme pas totalement l’analyse graphique, où une légère variation de la dispersion des résidus avait été observée mais toujours dans la zone de confiance. Toutefois, le résultat du test statistique prévaut.
+
+Ainsi, l’hypothèse d’homoscédasticité est globalement respectée dans notre modèle.
+
+#### Test de vérification de la linéarité
+
+
+Pour vérifier la linéarité globale de la relation entre les variables explicatives et la variable dépendante, on va utiliser le test de multiplicateur de Harvey-Collier de l’extension lmtest.
+Les hypothèses du test sont :
+
+- H0 : la relation entre les variables explicatives et la variable dépendante est linéaire.
+- H1 : la relation n’est pas linéaire.
+
+On va observer la p-value au seuil de 5%.
+
+```{r}
+# Vérifier la linéarité 
+harvtest(modele)
+```
+Les résultats du test de Harvey-Collier donnent une p-value égale à 0.3644, supérieure au seuil de 0.05.
+
+On ne rejette donc pas l’hypothèse nulle H0, ce qui indique que l’hypothèse de linéarité est respectée.
+
+Ce résultat confirme les observations issues de l’analyse graphique, où les relations semblaient globalement linéaires. Malgré la présence de légères courbures observées visuellement, celles-ci ne sont pas statistiquement significatives pour entrainer une non-linéarité globale.
+
+Ainsi, l’hypothèse de linéarité du modèle est globalement validée.
+
+
+#### Test d'indépendance des résidus
+
+Pour vérifier l’indépendance des résidus, on va utiliser le test de Durbin-Watson de l’extension lmtest.
+Les hypothèses du test sont les suivantes :
+
+- H0 : les résidus sont indépendants (absence d’autocorrélation).
+- H1 : les résidus présentent une autocorrélation positive.
+
+On va observer la p-value au seuil de 5%.
+
+```{r}
+# Vérifier l'autocorrélation des résidus (Durbin- Watson Test)
+dwtest(modele)
+```
+Les résultats du test de Durbin-Watson donnent une statistique DW égale à 1.9896 et une p-value de 0.4289 supérieure au seuil de 0.05.
+
+On ne rejette donc pas l’hypothèse nulle H0, ce qui indique l’absence d’autocorrélation des résidus.
+
+Par ailleurs, la valeur de la statistique DW est très proche de 2, ce qui confirme également l’indépendance des résidus.
+
+Ainsi, l’hypothèse d’indépendance des erreurs est globalement respectée dans le modèle.
+
+
+#### Test de normalité des résidus
+Le test de Shapiro-Wilk est réalisé pour vérifier l’hypothèse de normalité des résidus du modèle.
+
+Les hypothèses du test sont les suivantes :
+
+- H0 : les résidus suivent une distribution normale.
+- H1 : les résidus ne suivent pas une distribution normale.
+
+On va observer la p-value au seuil de 5%.
+
+```{r}
+# Vérifier la normalité des résidus 
+shapiro.test(residuals(modele))
+```
+Les résultats du test de Shapiro-Wilk donnent une statistique W égale à 0.99933 et une p-value de 0.9575, largement supérieure au seuil de 0.05.
+
+On ne rejette donc pas l’hypothèse nulle H0, ce qui indique que les résidus suivent une distribution normale. Ce résultat est cohérent avec le QQ-plot du check_model(), où les points étaient dans l'ensemble alignés sur la ligne de référence.
+
+Ainsi, l’hypothèse de normalité des résidus est respectée dans notre modèle.
+
+
+#### Test numérique de multicolinéarité
+
+Ici ce ne sera pas un test d'hypothese classique avec analyse de la p-value. L’approche qu'on va utiliser consiste à examiner les facteurs d’inflation de la variance ou variance inflation factor (VIF). Les VIF estiment de combien la variance d’un coefficient est augmentée en raison d’une relation linéaire avec d’autres prédicteurs. Il repose sur des seuils d’interprétation empiriques :
+
+- Un VIF inférieur à 5 indique une faible corrélation de cette variable explicative avec les autres variables explicatives.
+- Une valeur comprise entre 5 et 10 indique une corrélation modérée,
+- Une valeur supérieure à 10 est le signe d’une corrélation élevée et non tolérable selon certains auteurs.
+
+Nous utilisons la fonction check_collinearity() de la librairie performance afin d’évaluer la présence de multicolinéarité entre les variables explicatives du modèle.
+
+
+```{r}
+# Evaluation de la multicolinéarité  
+check_collinearity(modele)
+```
+Les valeurs du VIF sont toutes proches de 1, ce qui indique une absence de multicolinéarité entre les variables explicatives. Les variables ne sont donc pas fortement corrélées entre elles, et les coefficients du modèle peuvent être interprétés de manière fiable. Ce qui contredit les hyphotheses graphiques de présence de multicolinéarité.La multicolinéarité doit donc être évaluée à partir des VIF du test numérique.
+
+Ainsi, on peut conclure que le modèle ne présente pas de problème de multicolinéarité.
+
+
+Les différentes hypothèses nécessaires à l'application d'un modèle de régression linéaire multiple ont été vérifiées au moyen d'analyses graphiques et de tests statistiques.
+
+Les résultats obtenus montrent que :
+
+- l'hypothèse de linéarité est respectée, comme l'indiquent le test de Harvey-Collier et l'analyse des résidus ;
+- les résidus peuvent être considérés comme indépendants, le test de Durbin-Watson ne mettant pas en évidence d'autocorrélation ;
+- l'hypothèse de normalité des résidus est globalement satisfaite selon le test de Shapiro-Wilk ;
+- le test de Breusch-Pagan ne révèle pas d'hétéroscédasticité significative, suggérant une variance constante des résidus ;
+- les valeurs du facteur d'inflation de la variance (VIF) sont faibles pour l'ensemble des variables explicatives, indiquant une absence de multicolinéarité préoccupante.
+
+Dans l'ensemble, ces résultats confirment que le modèle satisfait les principales conditions d'application de la régression linéaire multiple et constitue une base fiable pour l'analyse de la consommation énergétique.
+
+La phase suivante ne vise donc plus à valider le modèle, mais à en améliorer les performances. Différentes approches de sélection des variables seront comparées afin d'identifier le modèle offrant le meilleur compromis entre capacité prédictive, interprétabilité et utilité pour l'aide à la décision.
+
+# Partie 3 : Sélection des variables
+
+## Utilisation de la méthode du meilleur sous-ensemble pour sélectionner les variables du modèle.
+
+Plusieurs méthodes permettent de sélectionner les variables pertinentes pour un modèle optimal de régression. Dans cette étude, nous choisissons d’utiliser la méthode du meilleur sous-ensemble. Il s’agit d’une approche qui consiste à évaluer toutes les combinaisons possibles des variables explicatives permettant d’identifier le meilleur modèle, selon différents critères (R², R² ajusté, AIC, BIC ou le Cp de Mallows).
+
+La fonction regsubsets() du package leaps est utilisée pour effectuer cette sélection en testant différentes combinaisons de variables explicatives. Elle permet d’identifier le meilleur modèle (si nbest = 1) pour 1 variable explicative, 2 variables explicatives, jusqu’à un maximum de nvmax variables.
+
+```{r, message=FALSE, warning=FALSE}
+# Chargement l'extension leaps
+library(leaps)
+```
+
+
+```{r}
+# Sélection du meilleur sous-ensemble
+choix <- regsubsets(conso_energie ~ ., 
+                    data = df, 
+                    nbest = 1)
+# nbest = 1 : on conserve uniquement le meilleur modèle pour chaque taille
+```
+
+```{r}
+# Matrice des variables sélectionnées
+summary(choix)
+```
+
+### Choix du modèle optimal
+
+Le choix du modèle optimal repose sur plusieurs critères de sélection :
+
+- BIC (Bayesian Information Criterion) : plus sa valeur est faible, meilleur est le modèle. Ce critère pénalise fortement les modèles complexes afin d’éviter le surajustement.
+
+- R² ajusté : plus il est élevé, meilleur est le modèle. Contrairement au R² classique, il tient compte du nombre de variables explicatives et permet d’éviter l’ajout de variables inutiles.
+
+- Cp de Mallows : ce critère permet de choisir un modèle en évitant à la fois le sous-ajustement (modèle trop simple avec peu de variables) et le sur-ajustement (modèle trop complexe avec trop de variables). L’objectif est d’identifier un modèle dont le Cp est proche du nombre de variables prédictives. Si plusieurs modèles satisfont cette condition, on privilégie le modèle le plus simple, c’est-à-dire celui avec le moins de variables.
+
+
+```{r}
+# Les valeurs du critère R² ajusté pour les modèles obtenus
+summary_choix <- summary(choix)
+summary_choix$adjr2
+```
+
+```{r}
+# Les valeurs du critère BIC pour les modèles obtenus
+summary_choix$bic
+```
+
+```{r, fig.width=12, fig.height=8}
+# Méthode graphique pour le choix des variables selon le BIC
+plot(choix, scale= 'bic')
+```
+
+
+```{r}
+# Les valeurs du critère Cp de Mallows pour les modèles obtenus
+summary_choix$cp
+```
+
+```{r}
+# Combinaison des statistiques pertinentes du modèle 
+cbind(summary_choix$which, 
+      round(cbind(Adjr2= summary_choix$adjr2, 
+                  Cp =summary_choix$cp, 
+                  BIC = summary_choix$bic),3))
+```
+Il convient de préciser comment lire les résultats de regsubsets :
+
+- chaque ligne correspond au meilleur modèle pour un nombre donné de variables,  
+- une étoile (*) indique qu’une variable est retenue dans le modèle,  
+- un espace vide signifie qu’elle n’est pas sélectionnée.  
+
+On observe alors que, dans la combinaison meilleur-modèle à 8 variables, les variables retenues sont : surface, hauteur_plafond, isolation, nbr_occupants, temperature_moy, type_energie2, type_energie3, et age_batiment.
+
+La variable orientation n’apparaît dans aucune des combinaisons de meilleurs modèles. Il est également important de rappeler que la variable catégorielle type_energie est présente sous forme de deux variables (ou modalités) type_energie2 et type_energie3.
+
+L’analyse graphique du BIC permet de compléter cette analyse en constatant que les zones les plus foncées correspondent aux modèles ayant les plus faibles valeurs de BIC. Dans notre cas, ce graphique montre que le modèle à 8 variables (sauf orientation) est le plus performant. 
+
+Du point de vue numérique : le R² ajusté augmente progressivement avec le nombre de variables et atteint sa valeur maximale (0.872) pour le modèle à 8 variables (sauf orientation). Le BIC diminue à mesure que le nombre de variables augmente et sa valeur minimale (-2431.014) est obtenue pour le modèle à 8 variables (sauf orientation) pour un meilleur compromis entre qualité et complexité. Le Cp de Mallows quant à lui diminue et atteint sa plus faible valeur (128.094) pour cette même combinaison de 8 variables (sauf orientation). 
+
+On peut dire que les trois critères (R² ajusté, BIC, Cp) convergent vers le modèle à 8 variables (surface, hauteur_plafond, isolation, nbr_occupants, temperature_moy, type_energie2, type_energie3, et age_batiment) comme modèle optimal.
+  
+## Implémentation d'une autre méthode de sélection de variables et comparaison la sélection précédente.
+
+Afin de compléter l’analyse, une méthode de sélection de variables de type stepwise est utilisée à l’aide des critères AIC ou BIC à travers la fonction stepAIC() de l’extension MASS.
+
+Cette méthode consiste à ajouter ou retirer progressivement des variables afin d’optimiser le critère choisi. Le modèle optimal obtenu par la méthode stepwise est comparé à celui obtenu par la méthode du meilleur sous-ensemble.
+
+```{r, message=FALSE, warning=FALSE}
+# Appel de la librairie MASS
+library(MASS)
+```
+
+### Méthode stepwise (AIC)
+
+```{r}
+# Méthode stepwise (AIC)
+modeleStepAIC <- stepAIC(modele, direction = "both")
+summary(modeleStepAIC)
+```
+#### Résultats de la méthode stepwise (AIC)
+
+La méthode stepwise basée sur le critère AIC a été appliquée à partir du modèle complet incluant toutes les variables explicatives. Le tableau des résultats montre que le modèle initial présente une valeur d’AIC de 6646.74. Lorsque l’on teste la suppression de chaque variable , on observe que l’AIC augmente systématiquement. Or, le principe du critère AIC est de minimiser sa valeur. Ce qui veut dire ici que toute augmentation de l’AIC entraine une dégradation du modèle.
+
+On en déduit que la suppression de chaque variable détériore la qualité du modèle. Aucune variable ne devrait donc être retirée.
+
+Ainsi, la méthode stepwise retient comme modèle optimal le modele complet comprenant, surface, hauteur_plafond, isolation, nbr_occupants, temperature_moy, orientation, type_energie (avec type_energie2 et type_energie3), age_batiment. 
+
+### Méthode stepwise (BIC)
+
+
+```{r}
+#Méthode stepwise (BIC)
+modeleStepBIC <- stepAIC(modele, 
+                          direction = "both", 
+                          k = log(nrow(df))) # BIC = AIC avec pénalité plus forte
+
+summary(modeleStepBIC)
+```
+#### Résultats de la méthode stepwise (BIC)
+
+La méthode stepwise basée sur le critère BIC a été appliquée à partir du modèle complet incluant toutes les variables explicatives. Contrairement à l’AIC, le BIC applique une pénalisation plus forte aux modèles complexes.
+
+Le tableau des résultats montre que le modèle initial présente une valeur de BIC de 6697.71. Lorsque l’on teste la suppression de chaque variable, on observe que le BIC aussi augmente systématiquement. On constate ainsi que la suppression de chaque variable entraîne une augmentation du BIC, ce qui signifie qu’aucune variable ne doit être retirée, même avec une pénalisation plus forte.
+
+Ainsi, la méthode stepwise basée sur le BIC retient également le modèle complet comme optimal.
+
+Ce résultat est particulièrement important, car le BIC étant plus exigeant que l’AIC, le fait qu’il conserve toutes les variables indique que chacune d’elles apporte une contribution significative au modèle.
+
+
+### Comparaison avec la méthode du meilleur sous-ensemble
+
+Le modèle retenu par les méthodes stepwise (AIC et BIC) est globalement proche de celui obtenu avec la méthode du meilleur sous-ensemble, mais avec une différence : la méthode du meilleur sous-ensemble ne retient pas la variable orientation alors que les méthodes stepwise (AIC et BIC) conservent l’ensemble des variables explicatives.
+
+La méthode du meilleur sous-ensemble privilégie un compromis entre parcimonie et performance, tandis que la méthode stepwise fondée sur l’AIC privilégie davantage la qualité d’ajustement. Dans notre cas, le modèle stepwise coïncide avec le modèle complet, ce qui suggère que toutes les variables contribuent encore à l’ajustement. Le modèle optimal issu du meilleur sous-ensemble reste toutefois intéressant pour une logique d’interprétation plus simple.
+
+Autrement dit, cette différence peut s’expliquer par le fait que dans le modèle complet, la variable orientation est statistiquement significative et possède donc un effet réel. Elle joue toutefois un rôle peut etre secondaire par rapport aux autres variables. Par conséquent, même si les méthodes stepwise la conservent, la méthode du meilleur sous-ensemble montre qu’il est possible de l’exclure sans perte importante de jouer grandement sur la performance du modèle. 
+
+Toutefois d'autres méthodes d'amélioration seront utilisés dans la partie 4 de cette étude. Le but étant toujours de ne pas se tromper et de recommander un meilleur modèle toute comparaison et analyse faite.
+
+
+## Identification des variables ayant l'effet le plus important sur la consommation énergétique.
+
+Afin d’identifier les variables ayant le plus d’effet sur la consommation d’énergie, nous utilisons les coefficients standardisés du modèle, obtenus à l’aide de la fonction lm.beta() de la librairie lm.beta. Ceci est important car ces coefficients permettent de comparer directement l’influence des variables entre elles. Les coefficients standardisés ne remplacent pas les coefficients du modèle initial, mais permettent de comparer l’importance relative des variables explicatives.
+
+
+```{r, message=FALSE, warning=FALSE}
+# Chargement l'extension lm.beta
+library(lm.beta)
+```
+
+
+```{r}
+# Coefficients standardisés du modèle
+lm.beta(modele)
+```
+L’analyse des coefficients standardisés montre que les variables les plus influentes dans l'ordre décroissant sont :
+
+- type_energie3 (β = -0.733)  
+- surface (β = 0.421)  
+- type_energie2 (β = -0.412)  
+- temperature_moy (β = -0.277)  
+- age_batiment (β = 0.232)  
+
+On remarque donc que le type d’énergie est la variable la plus influentes dans le modèle en particulier la modalité associée aux énergies renouvelables (type_energie3) qui est fortement liée à une baisse de la consommation énergétique. Ensuite viennent les autres variables influentes : surface, type_energie2, temperature_moy et age_batiment.
+
+Ce constat est pertinent car dans d’un point de vue métier, plus un bâtiment est grand, plus il y a d’espace à chauffer, refroidir et éclairer, ce qui entraîne une consommation d’énergie plus élevée. Lorsque la température extérieure augmente, les besoins en chauffage diminuent et entraine une baise de la consommation énergétique. De plus, les bâtiments utilisant des énergies renouvelables sont équipés pour utiliser moins d’électricité afin de garantir une meilleure efficacité énergétique. L’âge du bâtiment a aussi un impact notable car les bâtiments plus anciens sont généralement moins performants sur le plan énergétique.
+
+De maniére concrète dans le cadre de cette étude, les coefficients standardisés révelent que :
+
+- une augmentation d’un écart-type de la surface des logements entraîne une augmentation de 0.421 écart-type de la consommation d’énergie.  
+
+- une augmentation d’un écart-type de la température moyenne extérieure entraîne une diminution de 0.277 écart-type de la consommation d’énergie.  
+
+- Les bâtiments utilisant des énergies renouvelables présentent une consommation inférieure d’environ 0.733 écart-type par rapport à la catégorie de référence électrique.  
+
+- l'augmentation d’un écart-type de l’âge du bâtiment entraîne une augmentation de 0.232 écart-type de la consommation d’énergie.  
+
+Par ailleurs, les autres variables présentent un effet plus faible. Le nombre d’occupants (β = 0.168) et la hauteur du plafond (β = 0.115) ont un effet positif mais modéré sur la consommation. L’isolation (β = -0.120) et l’orientation (β = -0.108) ont un effet plus faible. Cela peut s’expliquer par le fait que leur influence est partiellement captée par d’autres variables.
+
+
+# Partie 4 : Amélioration du modèle
+
+## Ajout d'un terme polynomial, comparaison statistique avec le modèle optimal.
+
+### Choix d'un terme polynomial
+Tout d'abord, il faut comprendre que la régression polynomiale est une extension de la régression linéaire où on ajuste un modèle polynomial aux données. Elle est utile lorsque la relation entre les variables n’est pas strictement linéaire. Les relations non linéaires se produisent lorsque la variation de la variable dépendante n’est pas proportionnelle à la variation de la variable prédictive. Les diagrammes de dispersion peuvent révéler visuellement des modèles non linéaires.
+
+C'est la raison pour laquelle, nous allons procéder à une analyse du graphe loess des variables explicatives sur la variable de consommation énergétique. Ce graphe permet d’identifier quelles variables ont une relation non linéaire avec la variable dépendante.
+
+Nous allons transformer la structure du jeu données afin de faciliter la représentation graphique avec ggplot2. 
+
+```{r}
+# Copie du jeu de données
+df1 <- df
+# changement du statut de type_energie en numérique pour faciliter la transformation de structure
+df1$type_energie <- as.numeric(df1$type_energie)
+```
+Pour que la transformation de structure fonctionne correctement avec melt(), nous avons converti la variable type_energie en numérique. Cela permet d’obtenir une colonne value homogène et d’éviter que les valeurs soient traitées comme du texte dans le graphique.
+
+Cependant, il faut rappeler que type_energie reste une variable catégorielle codée sous forme numérique.
+
+
+```{r, message=FALSE, warning=FALSE}
+# Chargement de reshape2 pour avoir acccès à la fonction melt()
+library(reshape2)
+# Changer le format du dataframe (toutes les variables en un seule colonne)
+df_long <- reshape2::melt(df1, id.vars = "conso_energie")
+head(df_long)
+```
+
+```{r, fig.width=12, fig.height=8,message=FALSE, warning=FALSE}
+# graphique d'analyse loess
+library(ggplot2)
+ggplot(df_long, aes(value, conso_energie)) +
+  geom_point(alpha = 0.1) +  
+  geom_smooth(method = "lm", se = FALSE, color = "blue", 
+              linetype = "dashed") +
+  geom_smooth(method = "loess", se = FALSE, color = "deeppink") +
+  facet_wrap(~ variable, scales = "free_x")
+
+```
+De façon exploratoire, trois variables candidates présentent un écart entre la courbe LOESS et la droite linéaire (suggérant une forme en U ou en S) : la surface, la hauteur de plafond et l'orientation. Afin d'orienter ce choix de manière rigoureuse, nous mobilisons les apports de la littérature scientifique.
+La relation entre la surface habitable et la consommation énergétique constitue un thème central dans la littérature sur la performance énergétique des bâtiments résidentiels. De nombreuses études s'accordent sur le fait qu'elle est globalement positive, tout en soulignant qu'elle ne revêt pas une forme strictement linéaire.
+
+Dans la lignée des travaux de l'IEA (2022), la consommation énergétique des bâtiments est certes influencée par leur taille et leur usage, mais également par des facteurs tels que l'efficacité énergétique, la qualité de l'isolation et les technologies employées, qui introduisent des effets non linéaires dans cette relation. Ce constat est corroboré par les données empiriques de l'U.S. Energy Information Administration, issues de la Residential Energy Consumption Survey (RECS, 2015), lesquelles montrent que la consommation n'augmente pas de manière strictement proportionnelle à la surface des logements. Cette observation s'explique notamment par la diversité des comportements d'usage, l'efficacité des équipements et les différences de performance thermique entre les bâtiments.
+
+Sur le plan académique, plusieurs travaux publiés dans des revues spécialisées telles qu'Energy and Buildings mettent en évidence l'intérêt des modèles non linéaires pour capturer les relations entre les caractéristiques physiques des bâtiments et leur consommation énergétique. À titre d'exemple, Chou & Bui (2014) montrent que des approches fondées sur l'apprentissage automatique permettent de mieux modéliser ces relations complexes, révélant ainsi l'existence de structures non linéaires sous-jacentes.
+
+Cette non-linéarité trouve également une justification d'ordre physique, cohérente avec les principes de la thermodynamique appliqués aux bâtiments. Lorsque la surface augmente, les besoins énergétiques tendent à croître, mais pas nécessairement de façon proportionnelle : les bâtiments de plus grande taille présentent généralement un rapport surface/volume plus favorable, ce qui tend à réduire les pertes thermiques relatives. Ce phénomène s'apparente à un effet de rendement décroissant, fréquemment évoqué dans la littérature sur la modélisation énergétique des bâtiments.
+
+Ces éléments théoriques et empiriques sont confirmés par notre analyse exploratoire : la courbe LOESS associée à la variable surface présente une légère courbure, témoignant d'une relation non strictement linéaire. 
+
+Ainsi, en combinant résultats empiriques, fondements physiques et apports de la littérature scientifique, la variable surface s'impose comme le candidat le plus pertinent pour l'introduction d'un terme polynomial dans le modèle, permettant de mieux capturer la complexité de la relation étudiée. Parmi les différentes formes fonctionnelles envisageables dans ce cas, le terme polynomial est retenu ici pour sa simplicité d'interprétation et sa capacité à capturer une courbure modérée telle qu'observée sur la courbe LOESS.
+
+### Construction du modele avec terme polynomiale
+
+Ici nous allons voir entre un modele polynomial simple et de degré 2, lequel serait meilleur avec la variable surface.
+
+Forme d'un modele polynomial simple :
+
+$$
+Y = \beta0 + \beta1 \cdot surface + \varepsilon
+$$
+
+Forme d'un modele polynomial de degré 2 :
+
+$$
+Y = \beta0 + \beta1 \cdot surface + \beta2 \cdot surface^2 + \varepsilon
+$$
+
+
+```{r}
+# Modèle polynomiale simple
+modele_P1 <- lm(conso_energie ~ surface, data = df)
+summary(modele_P1)
+
+```
+
+Le modèle polylomial simple estimé met en évidence une relation positive et significative entre la variable surface et la consommation énergétique avec un coefficient associé à surface égal à 0.451 ( avec p-value < 2e-16).
+
+Le coefficient est très significatif montrant le rôle important de la surface dans l’explication de la consommation énergétique sans que ce role ne soit forcément proportionnelle ou linéaire.
+
+
+```{r}
+# Modèle polynomial de degré 2
+modele_P2 <- lm(conso_energie ~ poly(surface, 2, raw = TRUE), 
+                  data = df,na.action = na.omit)
+summary(modele_P2)
+```
+Le modèle polynomial de degré 2 met en évidence une relation non linéaire entre la variable surface et la consommation énergétique. Le coefficient du terme linéaire est positif (0.760 avec p-value < 0.001), indiquant que la consommation augmente avec la surface. Le coefficient du terme quadratique est négatif (-0.001224 avec p-value = 0.0104) donc ce qui suggère une courbure concave : la consommation augmente, mais à un rythme décroissant lorsque la surface devient plus grande.
+
+Les deux coefficients étant significatifs, cela confirme l’existence d’une relation non strictement linéaire.
+
+La qualité du modèle polynomilal de degré 2 est légèrement améliorée par rapport au modèle polynomial simple, avec un R² ajusté de 0.1825 contre 0.1862. L’erreur standard résiduelle diminue également légèrement (41.29 contre 41.39), ce qui indique un meilleur ajustement.
+
+Ainsi, l’introduction du terme quadratique (degré 2) permet de mieux capturer la relation entre la surface et la consommation énergétique, bien que l’amélioration reste modérée. Donc pour modèle polynomial, il est plus pertinent d'utiliser un modele polynomilal de degré 2.
+
+### Comparaison statistique du modèle avec terme polynomial et le modèle optimal de la partie 3
+
+```{r}
+# Modèle optitimal (toutes les variables sauf orientation)
+modele_optimal <- lm(conso_energie ~ surface + hauteur_plafond + isolation +
+                     nbr_occupants + temperature_moy + type_energie +
+                     age_batiment, data = df)
+
+summary(modele_optimal)
+```
+
+```{r}
+#modele polynomial complet 
+modele_P_complet <- lm(conso_energie ~ poly(surface, 2, raw = TRUE) +
+                          hauteur_plafond + isolation + nbr_occupants +
+                          temperature_moy + type_energie + age_batiment,
+                          data = df,
+                          na.action = na.omit)
+summary(modele_P_complet)
+```
+```{r}
+AIC(modele_optimal, modele_P_complet)
+```
+
+La comparaison des modèles à l'aide du critère AIC montre que le modèle polynomial présente une valeur plus faible (10115,65) que le modèle optimal (10190,30). Cette diminution de l'AIC (de 74,65) indique une amélioration significative de la qualité d'ajustement, malgré l'ajout d'un paramètre supplémentaire. De plus, le modèle polynomial présente un R² ajusté de 0,8801, supérieur à celui du modèle optimal (0,8724), confirmant qu'il explique une part plus importante de la variance de la consommation énergétique. L'ensemble de ces résultats désigne ainsi le modèle polynomial comme le modèle le plus performant devant le modele optimal.
+
+#### Test de fisher
+
+Un test de Fisher (ANOVA) a été réalisé afin de comparer le modèle optimal avec le modèle polynomial.
+
+On compare deux modèles  : le modèle optimal et le modèle polynomial.
+
+- Hypothèse nulle (H₀) : le terme quadratique n’apporte pas d’amélioration au modèle  
+  $$H_0 : \beta2 = 0$$
+
+- Hypothèse alternative (H₁) : le terme quadratique améliore le modèle  
+  $$H_1 : \beta2 \neq 0$$
+
+On fixe un niveau de signification $\alpha = 5\%$.
+
+- Si p-value < 0.05  : on rejette H₀  
+- Sinon :  on ne rejette pas H₀
+
+```{r}
+# Test de Fisher 
+anova(modele_optimal, modele_P_complet)
+```
+
+Les résultats montrent que l’ajout du terme quadratique pour la variable surface entraîne une réduction importante de la somme des carrés des résidus (RSS), passant de 320606 à 300895.
+
+Le test de Fisher est tres significatif (F = 78.48, p-value < 2.2e-16) et montre que l’amélioration apportée par le terme polynomial est statistiquement significative.
+
+Ainsi, l’hypothèse nulle selon laquelle le terme quadratique n’apporte pas d’amélioration est rejetée. Le modèle polynomial fournit donc un ajustement significativement meilleur que le modèle optimal. 
+
+
+## Ajout d'un effet d'interaction entre deux variables explicatives 
+
+Nous allons utiliser la fonction coplot() pour visualiser comment la relation entre la variable dépendante et une variable explicative change selon les niveaux d’une autre variable explicative. 
+
+### Choix de l'effet
+#### Justification de l’introduction d’un effet d’interaction
+
+L’analyse de variance (ANOVA) réalisée sur la variable type_energie met en évidence un effet hautement significatif sur la consommation énergétique (F = 644.7, p-value < 2e-16). Cela indique que le type d’énergie constitue un déterminant important de la consommation.
+
+Par ailleurs, les analyses précédentes ont montré que la variable surface influence significativement la consommation énergétique, avec une relation potentiellement non linéaire.
+
+D’un point de vue métier, il est plausible que l’effet de la surface sur la consommation énergétique varie selon le type d’énergie utilisé. En effet, les performances énergétiques (rendement, efficacité thermique) diffèrent selon la source d’énergie, en particulier pour des bâtiments de grande taille.
+
+Ainsi, pour une même augmentation de surface, l’impact sur la consommation d'énergie pourrait être différent selon que le bâtiment utilise l’électricité, le gaz ou une autre source d’énergie.
+
+Dans ce contexte, l’introduction d’un terme d’interaction entre surface et type_energie permet de tester si la relation entre surface et consommation énergétique dépend du type d’énergie utilisé.
+
+```{r}
+# Effet d'interactions par la methode coplot()
+coplot(conso_energie ~ surface | factor(type_energie),
+       panel = function(x, y, ...) {
+         points(x, y, pch = 16)
+         abline(lm(y ~ x), col = "red", lwd = 2)
+       },
+       data = df)
+```
+Afin de mieux apprécier le parallélisme ou non entre les lignes rouges, nous allons utiliser aussi la méthode de ggplo().
+
+```{r}
+# Effet d'interactions par la methode ggplot() pour mieux voir
+ggplot(df) +
+  aes(x = surface, y = conso_energie, color = factor(type_energie)) +
+  geom_point() +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE) +
+  labs(title = "Effet d'interaction entre la surface et le type d'énergie\nsur la consommation énergétique",
+       x = "Surface du logement",
+       y = "Consommation énergétique",
+       color = "Type d'énergie") +
+  theme_bw()
+```
+
+Le graphique obtenu à l’aide de la fonction coplot() permet de visualiser la relation entre la surface et la consommation énergétique pour chaque type d’énergie.
+
+On observe que les droites de régression ne sont pas parallèles entre les différents panneaux, ce qui indique que la pente de la relation entre la surface et la consommation varie selon le type d’énergie.
+
+Cela suggère que l’effet de la surface sur la consommation énergétique dépend du type d’énergie utilisé, ce qui constitue un indice de la présence d’un effet d’interaction entre ces deux variables.
+
+
+```{r}
+#Modele effet d'interaction
+modele_interaction <- lm(conso_energie ~ surface * type_energie +
+                         hauteur_plafond + isolation + nbr_occupants +
+                         temperature_moy + age_batiment,
+                         data = df)
+
+summary(modele_interaction)
+```
+Le modèle incluant une interaction entre la surface et le type d’énergie met en évidence des effets significatifs pour l’ensemble des variables. Le coefficient de la variable surface est positif et significatif (0.48758 et p < 2e-16), indiquant qu’une augmentation de la surface entraîne une hausse de la consommation énergétique pour la catégorie de référence du type d’énergie.
+
+Les coefficients associés aux variables type_energie2 (-33.12) et type_energie3 (-68.57) sont négatifs et significatifs, ce qui indique que, à surface donnée, ces types d’énergie sont associés à une consommation plus faible que la catégorie de référence.
+
+Les termes d’interaction sont également significatifs :
+
+- *surface:type_energie2* (-0.066, p = 0.009)
+- *surface:type_energie3* (-0.126, p < 0.001)
+
+Ces coefficients négatifs indiquent que l’effet de la surface sur la consommation énergétique est moins important pour les types d’énergie 2 et 3 que pour la catégorie de référence. Autrement dit, l’augmentation de la consommation liée à la surface est plus faible pour ces types d’énergie.
+
+Cela confirme que la relation entre la surface et la consommation énergétique dépend du type d’énergie utilisé, ce qui valide la présence d’un effet d’interaction.
+
+Par ailleurs, le modèle présente une excellente qualité d’ajustement (R² ajusté = 0.8744), indiquant que les variables explicatives permettent d’expliquer une grande partie de la variabilité de la consommation énergétique.
+
+## Comparaison avec modele optimal
+
+```{r}
+#comparaison AIC avec modele optimal
+AIC(modele_optimal, modele_interaction)
+```
+```{r}
+#Comparaison anova avec modele optimal
+anova(modele_optimal, modele_interaction)
+```
+
+- Analyse du critère AIC
+
+Le modèle avec interaction présente un AIC de 10173.09, inférieur à celui du modèle optimal (10190.30).
+
+La différence est :
+$$
+\Delta AIC = 10190.30 - 10173.09 = 17.21
+$$
+
+Le modèle avec interaction offre donc un meilleur compromis entre qualité d’ajustement et complexité.
+
+- Test de Fisher (ANOVA)
+
+Le test de Fisher donne les résultats suivants : F = 10.601 et p-value = 2.73e-05.  
+
+La p-value étant largement inférieure à 0.05, on rejette l’hypothèse nulle selon laquelle les termes d’interaction n’apportent pas d’amélioration.
+
+De plus, la somme des carrés des résidus (RSS) diminue de 320606 à 315026, ce qui confirme une amélioration de l’ajustement du modèle.
+
+- Analyse du R² ajusté
+
+Le modèle avec interaction présente un R² ajusté élevé (≈ 0.874), indiquant que plus de 87 % de la variabilité de la consommation énergétique est expliquée par le modèle. Comparé au modèle optimal, cela traduit une amélioration de la capacité explicative.
+
+Le modèle avec effet d’interaction est statistiquement supérieur au modèle optimal.
+
+
+# Partie 5 : Synthèse, recommandations, limites de l'étude
+
+## Synthèse : Tableau comparatif des différents modèles construits et recommandation du meilleur modèle
+
+```{r}
+# Tableau comparatif
+resultats <- data.frame(
+  Modele = c("Complet", "Optimal", "Stepwise", "Polynomial", "Interaction"),
+  R2_ajuste = c(
+    summary(modele)$adj.r.squared,
+    summary(modele_optimal)$adj.r.squared,
+    summary(modeleStepAIC)$adj.r.squared,
+    summary(modele_P_complet)$adj.r.squared,
+    summary(modele_interaction)$adj.r.squared
+  ),
+  AIC = c(
+    AIC(modele),
+    AIC(modele_optimal),
+    AIC(modeleStepAIC),
+    AIC(modele_P_complet),
+    AIC(modele_interaction)
+  ),
+  BIC = c(
+    BIC(modele),
+    BIC(modele_optimal),
+    BIC(modeleStepAIC),
+    BIC(modele_P_complet),
+    BIC(modele_interaction)
+  )
+)
+
+resultats
+```
+On constate toute analyse faite que le modèle complet est celui qui présente les meilleures performances globales avec le R² ajusté le plus élevé pour une meilleure capacité explicative, le AIC le plus faible pour un meilleur compromis ajustement / complexité et le BIC le plus faible en tenant compte de la pénalité de complexité
+
+Remarquons que le modèle stepwise donne exactement les mêmes résultats que le modèle complet, ce qui confirme que toutes les variables sont pertinentes selon le critère AIC.
+
+Conclusion de modèle recommandé : le modèle complet. Il définit la consommation d'énergie de la manière suivante :
+
+**Modèle :**
+
+conso_energie ~ surface + hauteur_plafond + isolation + nbr_occupants
+               + temperature_moy + orientation + type_energie + age_batiment
+
+
+## Analyse des facteurs et leviers d'intervention pour les décideurs
+
+### Principaux facteurs influençant la consommation énergétique
+
+Les résultats du modèle retenu montrent que plusieurs variables influencent significativement la consommation énergétique des bâtiments. Les facteurs les déterminants sont :
+
+- La surface du bâtiment
+- La température moyenne extérieure
+- Le type d’énergie utilisée
+- L’âge du bâtiment
+- La hauteur sous plafond
+- Le niveau d’isolation
+- Le nombre d’occupants
+
+Parmi ces variables, la surface, le type d’énergie, la température moyenne et l’âge du bâtiment sont les plus influents.
+
+### Quantification de l’impact des facteurs
+
+Toutes les interprétations ci-dessous sur la consommation énergétique sont réalisées toutes choses égales par ailleurs.
+
+- **Surface** : une augmentation de 1 m² entraîne une hausse de 0.44 kWh/m²/an.
+- **Hauteur sous plafond** : une augmentation de 1 mètre entraîne une hausse de 17.88 kWh/m²/an.
+- **Isolation** : une amélioration de 1 point entraîne une diminution de 2.99 kWh/m²/an.
+- **Nombre d’occupants** : une personne supplémentaire entraîne une hausse de 5.26 kWh/m²/an.
+- **Température moyenne** : une augmentation de 1°C entraîne une diminution de 3.26 kWh/m²/an.
+- **Orientation** : une augmentation d’un point entraîne une diminution de 1.90 kWh/m²/an.
+- **Âge du bâtiment** : une année supplémentaire entraîne une hausse de 0.58 kWh/m²/an.
+
+Concernant le type d’énergie, en prenant comme référence le chauffage électrique :
+
+- Les bâtiments utilisant le gaz consomment en moyenne 41.40 kWh/m²/an de moins.
+- Les bâtiments utilisant des énergies renouvelables consomment en moyenne 83.61 kWh/m²/an de moins.
+
+Le type d’énergie constitue le facteur l’impact le plus important.
+
+### Valeur pour les décideurs : applications pour la prise de décision
+
+Au-delà de ses performances statistiques, le modèle développé constitue un outil d'aide à la décision permettant d'appuyer les gestionnaires, les organisations et les décideurs impliqués dans des projets ou programmes d'amélioration de la performance énergétique.
+
+Les résultats peuvent notamment être utilisés pour :
+
+- identifier les principaux facteurs responsables de la consommation énergétique ;
+- prioriser les bâtiments nécessitant des interventions de rénovation ;
+- orienter les investissements vers les mesures présentant le meilleur potentiel d'amélioration ;
+- estimer les bénéfices attendus de différentes stratégies de rénovation ;
+- soutenir la planification et le suivi des programmes d'efficacité énergétique à l'aide d'indicateurs mesurables.
+
+Cette approche illustre comment les techniques d'analyse de données et de modélisation prédictive peuvent renforcer la prise de décision dans le cadre de projets de transition énergétique.
+
+### Leviers d'intervention pour l'amélioration de la performance énergétique des bâtiments 
+
+Les résultats du modèle permettent d'identifier plusieurs leviers d'intervention susceptibles d'améliorer la performance énergétique des bâtiments. Les recommandations ci-dessous sont proposées en tenant compte à la fois de l'importance des facteurs identifiés par le modèle et de la possibilité d'agir concrètement sur ceux-ci.
+
+1. Accélérer la transition vers des sources d'énergie plus performantes
+
+Le type d'énergie constitue le facteur ayant l'influence la plus importante sur la consommation énergétique. Les résultats suggèrent qu'une transition vers des sources d'énergie plus performantes, notamment les énergies renouvelables, pourrait contribuer significativement à réduire la consommation énergétique.
+
+2. Renforcer l'isolation thermique des bâtiments
+
+L'amélioration de l'isolation permet de limiter les pertes de chaleur et représente un levier efficace pour réduire durablement la consommation énergétique des bâtiments existants.
+
+3. Prioriser la rénovation énergétique des bâtiments anciens
+
+Les bâtiments anciens présentent généralement une consommation énergétique plus élevée. Les programmes de rénovation devraient donc cibler en priorité ces bâtiments afin d'améliorer leur efficacité énergétique.
+
+4. Intégrer des critères de performance énergétique dès la conception des nouveaux bâtiments
+
+Les résultats montrent que certaines caractéristiques architecturales, telles que la surface, la hauteur sous plafond et l'orientation, influencent la consommation énergétique. Il est donc recommandé d'intégrer des critères de performance énergétique dès les phases de planification et de conception afin d'optimiser la performance globale des nouveaux bâtiments.
+
+5. Promouvoir des comportements favorisant les économies d'énergie
+
+Bien que son effet soit plus modéré, le nombre d'occupants influence également la consommation énergétique. Des actions de sensibilisation peuvent contribuer à encourager des comportements permettant une utilisation plus efficace de l'énergie.
+
+### Limites de l'étude 
+
+Les résultats présentés reposent sur un jeu de données fourni à des fins d'analyse et de démonstration méthodologique. La provenance exacte des données n'étant pas documentée, les conclusions doivent être interprétées principalement comme une illustration de l'application de techniques d'analyse prédictive dans le domaine de l'efficacité énergétique.
+
+Par ailleurs, le modèle développé repose sur une approche de régression linéaire multiple. Bien qu'il satisfasse les principales hypothèses statistiques, d'autres approches de modélisation, notamment issues du Machine Learning, pourraient être explorées afin d'évaluer d'éventuels gains en précision prédictive.
+
+
+# Conclusion
+
+Ce projet a permis de développer et de valider un modèle prédictif expliquant la consommation énergétique des bâtiments résidentiels à partir de leurs principales caractéristiques.
+
+Au-delà de l'analyse statistique, cette étude démontre comment les techniques de Data Analytics peuvent être mobilisées pour soutenir la prise de décision dans le domaine de l'efficacité énergétique. Les résultats obtenus permettent d'identifier les principaux leviers d'intervention, de prioriser les actions de rénovation et d'appuyer la planification de programmes visant l'amélioration de la performance énergétique.
+
+Cette démarche illustre également la complémentarité entre la gestion de projets, l'analyse de données et la modélisation prédictive. Dans un contexte où les organisations doivent prendre des décisions fondées sur des données, ce type d'approche contribue à orienter les investissements, à optimiser l'allocation des ressources et à mesurer les bénéfices attendus des interventions.
+
+Enfin, ce travail constitue une base pouvant être enrichie par des approches avancées de Machine Learning, permettant de comparer les performances de différents modèles prédictifs et d'accroître la robustesse des outils d'aide à la décision.
+
