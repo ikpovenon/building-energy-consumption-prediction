@@ -11,6 +11,30 @@ Using exploratory data analysis and multiple linear regression, the project demo
 Beyond predictive modeling, the project illustrates how Data Analytics can be integrated into Project and Program Management to prioritize interventions, optimize resource allocation, and support strategic planning.
 
 ---
+## Dataset
+
+This project uses a dataset describing residential buildings and their annual energy consumption. The dataset was provided as part of an academic Data Analytics project and is used exclusively to demonstrate a complete predictive analytics workflow, from exploratory data analysis to statistical modeling and decision support.
+
+The dataset contains 1,208 residential buildings described by structural, environmental, occupancy, and energy-related characteristics.
+
+### Variables
+
+| Variable | Description |
+|----------|-------------|
+| **conso_energie** | Annual energy consumption (kWh/m²/year) |
+| **surface** | Building floor area (m²) |
+| **hauteur_plafond** | Ceiling height (m) |
+| **isolation** | Thermal insulation index |
+| **nbr_occupants** | Number of occupants |
+| **temperature_moy** | Average outdoor temperature (°C) |
+| **orientation** | Building orientation index |
+| **type_energie** | Primary energy source |
+| **age_batiment** | Building age (years) |
+
+> Dataset Notice
+> The original source and licensing information for the dataset were not specified in the course materials. Consequently, this repository is intended to demonstrate analytical methodology, statistical modeling, and decision-support techniques rather than to serve as an official study of a specific residential building stock.
+
+---
 
 ## Business Problem
 
